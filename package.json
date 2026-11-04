@@ -1,0 +1,16 @@
+{
+  "name": "participantengine",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "An explainable patient participation what-if simulator.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "start": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test"
+  }
+}

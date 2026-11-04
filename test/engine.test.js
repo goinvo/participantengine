@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {evaluate} from '../src/engine.js';
+import {participants,events,answers,experiences} from '../src/data.js';
+const input={participantId:'maya',eventId:'missed'};
+test('a missing reading does not invent a reason',()=>{const r=evaluate(input);assert.equal(r.mode,'ask');assert.equal(r.confidence,'low');assert.equal(r.reason,'unknown');assert.equal(r.atom,'ask');});
+test('uncertain device evidence earns an offer, reported battery context supports direct help',()=>{assert.equal(evaluate({...input,eventId:'sync'}).mode,'offer');assert.equal(evaluate({...input,eventId:'battery'}).mode,'act');});
+test('an explicit participant answer becomes evidence and changes the experience',()=>{const r=evaluate({...input,answer:'device'});assert.equal(r.mode,'act');assert.equal(r.atom,'device');assert.equal(r.facts.length,3);assert.ok(r.facts.some(f=>f.includes('Equipment problem')));});
+test('a pause is respected even when a later observation changes',()=>{for(const outcome of [null,'completed','help','ignored']){const r=evaluate({...input,eventId:'pause',answer:'device',outcome});assert.equal(r.mode,'wait');assert.equal(r.reason,'pause');assert.equal(r.experience.action,null);assert.equal(r.confidence,'high');}});
+test('a pause answer overrides a device problem',()=>{assert.equal(evaluate({...input,eventId:'battery',answer:'pause'}).reason,'pause');});
+test('observed completion closes the current need',()=>{const r=evaluate({...input,eventId:'sync',outcome:'completed'});assert.equal(r.reason,'resolved');assert.equal(r.mode,'wait');assert.ok(r.facts.some(f=>f.includes('reading arrived')));});
+test('no response does not trigger another prompt or imply lost motivation',()=>{const r=evaluate({...input,outcome:'ignored'});assert.equal(r.mode,'wait');assert.equal(r.confidence,'low');assert.equal(r.atom,'wait');assert.match(r.facts.at(-1),/reason remains unknown/);});
+test('a help request selects human support',()=>{assert.equal(evaluate({...input,outcome:'help'}).atom,'help');});
+test('a different unconfirmed reason stays uncertain',()=>{const r=evaluate({...input,eventId:'battery',answer:'other'});assert.equal(r.mode,'ask');assert.equal(r.confidence,'low');});
+test('invalid or incomplete inputs fail explicitly',()=>{for(const change of [{participantId:'bad'},{eventId:'bad'},{answer:'bad'},{outcome:'bad'}])assert.throws(()=>evaluate({...input,...change}));assert.throws(()=>evaluate({}));});
+test('all participant/event/answer combinations have a valid inspectable decision',()=>{let checked=0;for(const participant of participants)for(const event of events)for(const answer of [null,...answers.map(a=>a.id)]){const r=evaluate({participantId:participant.id,eventId:event.id,answer});assert.ok(['act','offer','ask','wait'].includes(r.mode));assert.ok(['high','some','low'].includes(r.confidence));assert.ok(experiences[r.atom]);assert.ok(r.facts.length>0);checked++;}assert.equal(checked,420);console.log(`Checked ${checked} participant/event/answer combinations.`);});
+test('evaluation is deterministic and does not mutate input or fixtures',()=>{const before=JSON.stringify({input,participants,events,experiences});assert.deepEqual(evaluate(input),evaluate(input));assert.equal(JSON.stringify({input,participants,events,experiences}),before);});
